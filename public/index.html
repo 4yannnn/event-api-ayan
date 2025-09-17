@@ -1,0 +1,110 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Events</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body { font-family: Arial, sans-serif; max-width:900px; margin:20px auto; }
+    form { margin-bottom: 1.5rem; }
+    label { display:block; margin:6px 0 2px; }
+    input, textarea { width:100%; padding:8px; box-sizing:border-box; }
+    button { padding:8px 14px; margin-top:8px; }
+    li { margin-bottom:12px; }
+  </style>
+</head>
+<body>
+  <h1>Create event</h1>
+  <form id="eventForm">
+    <label>Title *</label>
+    <input name="title" required />
+    <label>Description (optional)</label>
+    <textarea name="description"></textarea>
+    <label>Date *</label>
+    <input name="date" type="date" required />
+    <label>Location *</label>
+    <input name="location" required />
+    <label>Max Attendees *</label>
+    <input name="maxAttendees" type="number" min="1" required />
+    <button type="submit">Create</button>
+  </form>
+
+  <h2>Events</h2>
+  <ul id="eventsList">Loading...</ul>
+
+<script>
+const API = '/api/events';
+
+async function fetchEvents() {
+  try {
+    const res = await fetch(API);
+    if (!res.ok) throw new Error('Failed to load');
+    const events = await res.json();
+    renderEvents(events);
+  } catch (err) {
+    console.error(err);
+    document.getElementById('eventsList').innerHTML = '<li>Error loading events</li>';
+  }
+}
+
+function renderEvents(events) {
+  const list = document.getElementById('eventsList');
+  list.innerHTML = '';
+  if (!events || events.length === 0) {
+    list.innerHTML = '<li>No events yet</li>';
+    return;
+  }
+  // show newest last or first? Here we show newest first:
+  events.slice().reverse().forEach(ev => {
+    const li = document.createElement('li');
+    li.innerHTML = `
+      <strong>${escapeHtml(ev.title)}</strong> — ${new Date(ev.date).toLocaleString()}<br>
+      ${ev.location} — ${ev.currentAttendees}/${ev.maxAttendees} (${ev.status})<br>
+      <small>id: ${ev.eventId}</small>
+      <p>${escapeHtml(ev.description || '')}</p>
+    `;
+    list.appendChild(li);
+  });
+}
+
+function escapeHtml(s) {
+  if (!s) return '';
+  return s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+}
+
+document.getElementById('eventForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target;
+  const payload = {
+    title: form.title.value.trim(),
+    description: form.description.value.trim(),
+    date: form.date.value, // YYYY-MM-DD from <input type=date>
+    location: form.location.value.trim(),
+    maxAttendees: Number(form.maxAttendees.value)
+  };
+
+  try {
+    const res = await fetch(API, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(()=>({error:'unknown'}));
+      alert('Error: ' + (err.error || JSON.stringify(err)));
+      return;
+    }
+    // success: either re-fetch or optimistically append
+    await fetchEvents();
+    form.reset();
+  } catch (err) {
+    console.error(err);
+    alert('Network error while creating event');
+  }
+});
+
+// initial load
+fetchEvents();
+</script>
+</body>
+</html>
